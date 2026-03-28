@@ -1,0 +1,45 @@
+[dotenv@17.3.1] injecting env (7) from .env -- tip: 🔐 prevent committing .env to code: https://dotenvx.com/precommit
+[dotenv@17.3.1] injecting env (0) from .env -- tip: ⚙️  suppress all logs with { quiet: true }
+
+=== APIMart API 测试 ===
+
+✓ API密钥已配置
+  密钥预览: sk-dNBlogT...IqL9
+
+测试图像生成...
+模型: gemini-3-pro-image-preview
+尺寸: 1:1
+分辨率: 1K
+
+正在生成测试图像...
+  提交任务到 gemini-3-pro-image-preview...
+  参数: 1:1, 1K
+  任务ID: task_01KMTCV0NFJHHSSCKEQVRJEZKF
+  等待图像生成...
+  ✓ 任务完成 (第6次检查, 用时31秒)
+
+✓ 图像生成成功！
+  图像URL: https://upload.apimart.ai/f/image/9998225292592454-297aac87-f0d7-40f1-a1d9-e6cff...
+
+下载图像...
+✓ 图像保存成功！
+  保存路径: /Users/xingchen/.agents/skills/auto-illustration-skill/test-output.png
+
+❌ 图像生成失败:
+  错误信息: require is not defined
+
+可能的原因:
+  1. API密钥无效或过期
+  2. API配额不足
+  3. 网络连接问题
+  4. APIMart服务暂时不可用
+
+建议:
+  - 检查 .env 文件中的APIMART_API_KEY是否正确
+  - 访问 https://apimart.ai 查看账户状态和配额
+  - 检查网络连接
+
+调试信息:
+  错误类型: ReferenceError
+  错误堆栈: ReferenceError: require is not defined
+    at testAPI (file:///Users/xingchen/.agents/skills/auto-illustration-skill/scripts/test-api.mjs:84:19)
