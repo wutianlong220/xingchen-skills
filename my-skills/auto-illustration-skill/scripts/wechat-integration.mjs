@@ -206,4 +206,87 @@ export class MediaUploader {
   }
 }
 
-export default { AuthManager, MediaUploader };
+/**
+ * 文章发布管理器
+ */
+export class ArticlePublisher {
+  constructor() {
+    this.authManager = new AuthManager();
+    this.baseURL = 'https://api.weixin.qq.com/cgi-bin';
+  }
+
+  /**
+   * 发布文章到草稿箱
+   * @param {Object} articleData - 文章数据
+   * @returns {Promise<Object>} 发布结果
+   */
+  async publishToDraft(articleData) {
+    const token = await this.authManager.getAccessToken();
+
+    // 构建图文消息素材
+    const material = this.buildArticleMaterial(articleData);
+
+    console.log('[微信] 发布文章到草稿箱...');
+    console.log(`  标题: ${articleData.title}`);
+
+    // 使用新增草稿接口
+    const url = `${this.baseURL}/draft/add?access_token=${token}`;
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(material)
+      });
+
+      const data = await response.json();
+
+      if (data.errcode && data.errcode !== 0) {
+        throw new Error(`发布到草稿箱失败: ${data.errmsg} (${data.errcode})`);
+      }
+
+      const media_id = data.media_id;
+
+      console.log(`[微信] 文章已发布到草稿箱`);
+      console.log(`  media_id: ${media_id}`);
+
+      return {
+        success: true,
+        media_id,
+        created_at: Date.now()
+      };
+    } catch (error) {
+      console.error(`[微信] 发布失败:`, error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * 构建图文消息素材
+   * @param {Object} articleData - 文章数据
+   * @returns {Object} 图文消息对象
+   */
+  buildArticleMaterial(articleData) {
+    const { title, author, content, summary, thumbMediaId } = articleData;
+
+    return {
+      articles: [
+        {
+          article_type: 'news',
+          title,
+          author,
+          digest: summary,
+          content, // 注意：大小不可超过2kb，必须少于2万字符，小于1M
+          content_source_url: '',
+          thumb_media_id: thumbMediaId || '', // 封面图media_id（必需）
+          need_open_comment: 1,
+          only_fans_can_comment: 0
+        }
+      ]
+    };
+  }
+}
+
+export default { AuthManager, MediaUploader, ArticlePublisher };
