@@ -258,4 +258,61 @@ export async function generateAllPrompts(analysisResult, options = {}) {
   };
 }
 
+/**
+ * 从文章中提取配图提示词
+ * @param {Object} article - 文章对象
+ * @returns {Array<string>} 提示词数组
+ */
+export function extractImagePrompts(article) {
+  const content = article.content;
+  const prompts = [];
+
+  // 查找图片标记
+  const regex = /!\[.*?\]\(prompt:\s*"([^"]+)"\)/g;
+  let match;
+
+  while ((match = regex.exec(content)) !== null) {
+    prompts.push(match[1]);
+  }
+
+  // 如果没有找到图片标记，基于文章段落生成
+  if (prompts.length === 0) {
+    const sections = splitArticleIntoSections(content);
+    if (sections.length >= 2) {
+      prompts.push(generateSinglePrompt({ position: '引言', contentSummary: sections[0] }, []));
+      prompts.push(generateSinglePrompt({ position: '结论', contentSummary: sections[sections.length - 1] }, []));
+    }
+  }
+
+  return prompts;
+}
+
+/**
+ * 将文章分割为段落
+ * @param {string} content - 文章内容
+ * @returns {Array<string>} 段落数组
+ */
+function splitArticleIntoSections(content) {
+  const lines = content.split('\n');
+  const sections = [];
+  let currentSection = [];
+
+  for (const line of lines) {
+    if (line.startsWith('# ')) {
+      if (currentSection.length > 0) {
+        sections.push(currentSection.join('\n'));
+      }
+      currentSection = [];
+    } else if (line.trim() !== '') {
+      currentSection.push(line);
+    }
+  }
+
+  if (currentSection.length > 0) {
+    sections.push(currentSection.join('\n'));
+  }
+
+  return sections;
+}
+
 export default generateAllPrompts;
