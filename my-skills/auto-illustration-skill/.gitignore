@@ -1,0 +1,8 @@
+node_modules/
+.env
+*.log
+.DS_Store
+cooldown-state.json
+access_token_cache.json
+temp/
+temp/*
