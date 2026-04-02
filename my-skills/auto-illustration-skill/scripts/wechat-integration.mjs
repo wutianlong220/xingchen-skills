@@ -6,6 +6,7 @@ import { config } from 'dotenv';
 import { readFile, writeFile } from 'fs/promises';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { execSync } from 'child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -125,4 +126,84 @@ export class AuthManager {
   }
 }
 
-export default { AuthManager };
+/**
+ * 素材上传管理器
+ */
+export class MediaUploader {
+  constructor() {
+    this.authManager = new AuthManager();
+    this.baseURL = 'https://api.weixin.qq.com/cgi-bin';
+  }
+
+  /**
+   * 上传图片到微信素材库
+   * @param {string} imagePath - 图片文件路径
+   * @returns {Promise<Object>} 上传结果
+   */
+  async uploadImage(imagePath) {
+    const token = await this.authManager.getAccessToken();
+
+    console.log(`[微信] 上传图片: ${imagePath}`);
+
+    try {
+      // 使用 curl 命令上传（与官方文档示例一致）
+      const url = `https://api.weixin.qq.com/cgi-bin/material/add_material?access_token=${token}&type=image`;
+      const curlCommand = `curl "${url}" -F "media=@${imagePath}"`;
+
+      console.log(`[微信] 执行命令: curl -F "media=@${imagePath}"`);
+
+      const result = execSync(curlCommand, {
+        encoding: 'utf-8',
+        maxBuffer: 10 * 1024 * 1024 // 10MB buffer
+      });
+
+      const data = JSON.parse(result);
+
+      if (data.errcode && data.errcode !== 0) {
+        throw new Error(`上传图片失败: ${data.errmsg} (${data.errcode})`);
+      }
+
+      console.log(`[微信] 图片上传成功: ${data.media_id}`);
+
+      return {
+        success: true,
+        media_id: data.media_id,
+        url: data.url
+      };
+    } catch (error) {
+      console.error(`[微信] 上传出错:`, error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * 批量上传图片
+   * @param {Array<string>} imagePaths - 图片文件路径数组
+   * @returns {Promise<Array>} 上传结果数组
+   */
+  async uploadImages(imagePaths) {
+    const results = [];
+
+    for (const imagePath of imagePaths) {
+      try {
+        const result = await this.uploadImage(imagePath);
+        results.push({
+          success: true,
+          imagePath,
+          ...result
+        });
+      } catch (error) {
+        console.error(`[微信] 图片上传失败: ${imagePath}`, error.message);
+        results.push({
+          success: false,
+          imagePath,
+          error: error.message
+        });
+      }
+    }
+
+    return results;
+  }
+}
+
+export default { AuthManager, MediaUploader };
