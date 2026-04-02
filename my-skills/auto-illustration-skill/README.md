@@ -1,87 +1,125 @@
-# 自动插画配图生成 Skill
+# AI 内容创作和发布流水线
 
-一个Claude Code skill，可以在文章撰写完成后自动生成插画风格配图。
+一个端到端的自动化系统，从关键词到微信公众号草稿箱，全流程自动化：资讯采集 → AI文章生成 → 配图生成 → 微信发布。
 
 ## 功能特性
 
-- ✨ **自动检测**：文章保存后自动触发配图生成
-- 🧠 **智能分析**：AI语义分析文章结构（引言、正文、结论）
+### 阶段1：内容生成
+- 🔍 **智能采集**：Exa（英文科技）+ Tavily（中文资讯）双数据源
+- ✍️ **AI写作**：智谱AI GLM-4 模型生成高质量文章
+- 🎨 **配图生成**：APIMart API 生成插画风格配图
 - 📏 **自适应策略**：根据文章长度生成1-3张配图
-- 🎨 **插画风格**：手绘漫画风格，温暖友好，故事驱动
-- 🤝 **用户确认**：生成前询问用户确认，支持10分钟冷却
-- 🔄 **自动重试**：API失败时自动重试，提供降级方案
+
+### 阶段2：微信发布
+- 📤 **素材上传**：自动上传图片到微信公众号素材库
+- 🔄 **格式转换**：Markdown 自动转为微信公众号 HTML
+- 📝 **草稿发布**：一键发布到草稿箱，支持预览编辑
+- 🔑 **Token管理**：智能缓存access_token，自动刷新
+
+### 核心优势
+- 🚀 **端到端自动化**：一键从关键词到草稿箱
+- 🛡️ **容错机制**：多层降级策略，确保流程完整性
+- 🔄 **自动重试**：API失败时自动重试
+- 📊 **可观测性**：详细的进度日志和错误提示
 
 ## 快速开始
 
 ### 1. 安装依赖
 
 ```bash
-cd /Users/xingchen/.agents/skills/auto-illustration-skill
 npm install
 ```
 
 ### 2. 配置API密钥
 
-```bash
-export APIMART_API_KEY="your-api-key-here"
-```
-
-或创建 `.env` 文件：
+复制 `.env.example` 到 `.env` 并填入API密钥：
 
 ```bash
 cp .env.example .env
-# 编辑 .env 文件，填入你的API密钥
 ```
 
-获取API密钥：https://apimart.ai
+**必需的API密钥：**
+- `EXA_API_KEY` - 从 https://exa.ai 获取
+- `TAVILY_API_KEY` - 从 https://tavily.com 获取
+- `GLM_API_KEY` - 从 https://open.bigmodel.cn 获取
+- `GLM_API_BASE` - GLM API 基础URL
+- `APIMART_API_KEY` - 从 https://apimart.ai 获取
+- `WECHAT_APPID` - 微信公众号 AppID
+- `WECHAT_SECRET` - 微信公众号 AppSecret
 
 ### 3. 使用方式
 
-#### 方式1：单文件生成
+#### 端到端运行（推荐）
 
 ```bash
-node scripts/index.mjs ./my-article.md
+# 从关键词到草稿箱，全流程自动化
+node scripts/index.mjs "Claude 4.6 发布"
 ```
 
-#### 方式2：文件监控模式
+#### 分阶段运行
 
 ```bash
-node scripts/index.mjs --watch ./articles
+# 只执行阶段1：内容生成
+node scripts/index.mjs "量子计算最新进展" --stage1
+
+# 只执行阶段2：微信发布（需要已有文章）
+node scripts/index.mjs --stage2 ./temp/article.md
 ```
 
-监控模式下，任何保存到指定目录的 `.md` 文件都会自动触发配图生成。
-
-#### 方式3：使用AI增强（可选）
+#### 测试模式
 
 ```bash
-node scripts/index.mjs ./my-article.md --ai
+# 多关键词端到端测试
+node scripts/test-e2e.mjs --multi
+
+# 单关键词测试
+node scripts/test-e2e.mjs
 ```
 
-使用AI进行语义分析和提示词优化。
+## 工作流程
 
-### 4. 生成结果
+### 阶段1：内容生成（4步）
 
-生成的配图会保存在与文章相同的目录，文件名格式为：
+```
+关键词 → 数据采集 → 文章生成 → 配图生成 → 保存文章
+   ↓         ↓          ↓          ↓          ↓
+  用户    Exa+Tavily  GLM-4    APIMart     .md文件
+```
 
-- `<文章名>-illustration-1.png`
-- `<文章名>-illustration-2.png`
-- `<文章名>-illustration-3.png`
+1. **数据采集**：从Exa和Tavily采集最新资讯，自动去重
+2. **文章生成**：GLM-4 根据资讯生成3000字左右的高质量文章
+3. **配图生成**：提取配图提示词，生成1-3张插画风格配图
+4. **保存结果**：文章保存为Markdown，配图保存为PNG
 
-## 生成策略
+### 阶段2：微信发布（4步）
+
+```
+文章+配图 → 上传图片 → 格式转换 → 发布草稿 → 完成
+   ↓          ↓          ↓          ↓        ↓
+ .md+.png   微信素材库   HTML      草稿箱   media_id
+```
+
+1. **上传图片**：将配图上传到微信公众号永久素材库
+2. **格式转换**：Markdown转微信公众号HTML（带样式）
+3. **发布草稿**：调用新增草稿接口，发布到草稿箱
+4. **完成**：返回 media_id，可到微信后台预览编辑
+
+## 配图生成策略
 
 | 文章长度 | 生成数量 | 配图位置 |
 |---------|---------|----------|
 | < 500字符 | 1张 | 全文 |
-| 500-1500字符 | 2张 | 引言、结论 |
-| > 1500字符 | 3张 | 30%、60%、90% |
+| 500-1500字符 | 2张 | 引言（50%）、结论（50%） |
+| > 1500字符 | 3张 | 引言（30%）、正文（60%）、结论（90%） |
 
-## 图像风格
+## 图像风格规范
 
 - **风格**：手绘漫画/插画风格
 - **色调**：温暖、友好
 - **特点**：故事驱动，不写实，不赛博朋克
-- **构图**：横向或方形
+- **构图**：横向或方形（1:1）
 - **文字**：使用中文
+- **模型**：gemini-3-pro-image-preview
 
 ## 项目结构
 
@@ -89,93 +127,111 @@ node scripts/index.mjs ./my-article.md --ai
 auto-illustration-skill/
 ├── SKILL.md                    # Skill元数据和文档
 ├── README.md                   # 本文件
+├── CLAUDE.md                   # Claude Code工作指南
 ├── package.json                # NPM依赖
 ├── .env.example                # 环境变量示例
 ├── scripts/
-│   ├── index.mjs               # 主入口和编排逻辑
-│   ├── file-watcher.mjs        # 文件系统监控
-│   ├── analyze-article.mjs     # 文章语义分析
-│   ├── generate-prompt.mjs     # AI提示词生成
-│   ├── call-api.mjs            # APIMart API调用
-│   ├── cooldown-manager.mjs    # 冷却状态管理
-│   └── user-interaction.mjs    # 用户交互处理
+│   ├── index.mjs               # 主编排器（阶段1+2）
+│   ├── data-collection.mjs     # Exa + Tavily数据采集
+│   ├── article-writer.mjs      # GLM-4文章生成
+│   ├── generate-prompt.mjs     # 配图提示词提取
+│   ├── apimart-client.mjs      # APIMart图像生成
+│   ├── wechat-integration.mjs  # 微信API集成
+│   ├── markdown-converter.mjs  # Markdown转HTML
+│   └── test-e2e.mjs            # 端到端测试
+├── temp/                       # 临时输出目录
+│   ├── article.md              # 生成的文章
+│   ├── article.html            # 转换后的HTML
+│   └── article-illustration-*.png  # 生成的配图
 └── references/
     └── prompt-templates.md     # 提示词模板
 ```
 
-## 配置选项
+## 环境变量配置
 
-可以通过环境变量配置以下选项：
-
-| 变量 | 说明 | 默认值 |
-|-----|------|-------|
-| `APIMART_API_KEY` | APIMart API密钥 | *必须设置* |
-| `MAX_RETRIES` | API重试次数 | 1 |
-| `RETRY_DELAY` | 重试延迟（毫秒） | 1000 |
-| `IMAGE_QUALITY` | 图像质量 | hd |
-| `IMAGE_SIZE` | 图像尺寸 | 1024x1024 |
-| `COOLDOWN_MINUTES` | 冷却时间（分钟） | 10 |
+| 变量 | 说明 | 必需 | 默认值 |
+|-----|------|-----|-------|
+| `EXA_API_KEY` | Exa API密钥 | ✅ | - |
+| `TAVILY_API_KEY` | Tavily API密钥 | ✅ | - |
+| `GLM_API_KEY` | 智谱AI API密钥 | ✅ | - |
+| `GLM_API_BASE` | GLM API基础URL | ✅ | - |
+| `APIMART_API_KEY` | APIMart API密钥 | ✅ | - |
+| `WECHAT_APPID` | 微信AppID | ✅ | - |
+| `WECHAT_SECRET` | 微信AppSecret | ✅ | - |
+| `IMAGE_SIZE` | 图像尺寸 | ❌ | 1:1 |
+| `IMAGE_RESOLUTION` | 图像分辨率 | ❌ | 1K |
 
 ## 故障排除
 
-### 问题：没有询问是否生成配图
+### 阶段1问题
 
-- 检查文件是否为 `.md` 格式
-- 确认文件保存后5秒内未修改
-- 检查是否在10分钟冷却期内
-
-### 问题：API调用失败
-
-- 验证 `APIMART_API_KEY` 是否正确设置
+**数据采集失败**
+- 验证 EXA_API_KEY 和 TAVILY_API_KEY 是否正确
 - 检查网络连接
 - 确认API配额是否充足
 
-### 问题：生成的图像不符合预期
+**文章生成失败**
+- 验证 GLM_API_KEY 和 GLM_API_BASE 是否正确
+- 检查GLM-4 API是否正常服务
 
-- 这是AI生成，结果可能不一致
-- 可以手动删除并重新生成
-- 检查 `references/prompt-templates.md` 中的提示词模板
+**配图生成失败**
+- 验证 APIMART_API_KEY 是否正确
+- 检查APIMart API服务状态
+- 系统会自动重试1次
 
-## 技术实现
+### 阶段2问题
 
-- **文件监控**：使用 [chokidar](https://github.com/paulmillr/chokidar) 监听文件变化
-- **语义分析**：Claude API + 启发式降级
-- **API集成**：OpenAI SDK + APIMart base URL
-- **并发生成**：Promise.all 并发生成多张图像
-- **状态管理**：本地JSON文件存储冷却状态
+**微信认证失败**
+- 验证 WECHAT_APPID 和 WECHAT_SECRET 是否正确
+- 检查服务器IP是否在微信白名单中
 
-## API使用
+**图片上传失败**
+- 检查图片文件是否存在
+- 确认图片格式为PNG/JPG
+- 图片大小不超过2MB
 
-- **提供商**：APIMart
-- **模型**：gemini-3-pro-image-preview (Nano Banana 2)
-- **成本**：每篇文章1-3次API调用
+**草稿发布失败**
+- 检查摘要长度是否超过128字符
+- 确认thumb_media_id是否有效
+- 验证HTML内容大小不超过2万字符
+
+## 技术栈
+
+- **运行时**：Node.js (ES Modules)
+- **数据采集**：Exa API, Tavily API
+- **AI写作**：智谱AI GLM-4
+- **图像生成**：APIMart (gemini-3-pro-image-preview)
+- **微信集成**：微信公众号API
+- **依赖管理**：npm
+- **环境变量**：dotenv
 
 ## 开发
 
 ### 运行测试
 
 ```bash
-npm test
+# 多关键词测试
+npm run test:multi
+
+# 单关键词测试
+npm run test
 ```
 
-### 代码格式化
+### 代码调试
 
 ```bash
-npm run format
+# 启用详细日志
+DEBUG=* node scripts/index.mjs "测试关键词"
 ```
 
 ## 许可证
 
 ISC
 
-## 贡献
-
-欢迎提交问题和拉取请求！
-
 ## 作者
 
-Claude Code
+星辰记事本
 
 ---
 
-**注意**：本skill需要有效的APIMart API密钥才能正常工作。请确保在使用前已正确配置。
+**注意**：本系统需要6个不同的API密钥才能正常工作。请确保在使用前已正确配置所有环境变量。

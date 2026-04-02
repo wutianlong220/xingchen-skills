@@ -1,14 +1,17 @@
 /**
- * 主编排器（阶段1：内容生成）
- * 流程：关键词 → 搜索 → 文章 → 配图
+ * 主编排器（阶段1：内容生成，阶段2：微信发布）
+ * 流程：关键词 → 搜索 → 文章 → 配图 → 上传 → 发布
  */
 
 import { ExaClient, TavilyClient, NewsAggregator } from './data-collection.mjs';
 import { GLMClient } from './article-writer.mjs';
 import { extractImagePrompts } from './generate-prompt.mjs';
 import { generateAndSaveImages } from './apimart-client.mjs';
+import { ArticlePublisher, MediaUploader } from './wechat-integration.mjs';
+import { MarkdownConverter } from './markdown-converter.mjs';
 import { resolve } from 'path';
 import { mkdir } from 'fs/promises';
+import { existsSync } from 'fs';
 
 /**
  * 阶段1：内容生成流水线
@@ -94,6 +97,94 @@ export async function stage1ContentGeneration(keyword) {
 }
 
 /**
+ * 阶段2：微信发布流水线
+ * @param {string} articlePath - 文章文件路径
+ * @returns {Promise<Object>} 发布结果
+ */
+export async function stage2WechatPublish(articlePath) {
+  console.log('\n=== 阶段2：微信发布 ===');
+
+  // 读取文章
+  const { readFile, writeFile } = await import('fs/promises');
+  const articleContent = await readFile(articlePath, 'utf-8');
+
+  // 查找图片文件
+  const articleDir = resolve(articlePath, '..');
+  const imageFiles = [
+    resolve(articleDir, 'article-illustration-1.png'),
+    resolve(articleDir, 'article-illustration-2.png')
+  ].filter(file => existsSync(file));
+
+  console.log(`[步骤1/4] 找到 ${imageFiles.length} 张配图\n`);
+
+  // 上传图片到微信
+  console.log('[步骤2/4] 上传图片到微信...');
+  const uploader = new MediaUploader();
+  const uploadResults = await uploader.uploadImages(imageFiles);
+
+  const imageMapping = {};
+  uploadResults.forEach((result, index) => {
+    if (result.success) {
+      imageMapping[`illustration-${index + 1}`] = {
+        media_id: result.media_id,
+        url: result.url
+      };
+    }
+  });
+
+  console.log(`✓ 图片上传完成: ${Object.keys(imageMapping).length} 张\n`);
+
+  // 转换 Markdown 为 HTML
+  console.log('[步骤3/4] 转换文章格式...');
+  const converter = new MarkdownConverter();
+  const htmlContent = converter.convertToHtml(articleContent, imageMapping);
+
+  const htmlPath = resolve(articleDir, 'article.html');
+  await writeFile(htmlPath, htmlContent);
+
+  console.log(`✓ HTML 已保存: ${htmlPath}\n`);
+
+  // 发布到草稿箱
+  console.log('[步骤4/4] 发布到草稿箱...');
+  const publisher = new ArticlePublisher();
+
+  // 提取标题和摘要
+  const titleMatch = articleContent.match(/^#\s+(.+)$/m);
+  const title = titleMatch ? titleMatch[1] : '未命名文章';
+
+  const plainText = articleContent
+    .replace(/!\[.*\]\(.*\)/g, '')
+    .replace(/[#*`]/g, '')
+    .trim();
+
+  // 摘要限制在80字符（微信限制128字符，留出余量）
+  const summary = plainText.slice(0, 80).trim() + (plainText.length > 80 ? '...' : '');
+
+  // 使用第一张图片作为封面
+  const thumbMediaId = Object.keys(imageMapping).length > 0 ? imageMapping['illustration-1'].media_id : '';
+
+  const articleData = {
+    title,
+    author: '星辰记事本',
+    content: htmlContent,
+    summary,
+    thumbMediaId
+  };
+
+  const publishResult = await publisher.publishToDraft(articleData);
+
+  console.log('\n=== 阶段2完成 ===');
+  console.log(`media_id: ${publishResult.media_id}`);
+  console.log(`\n请到微信公众号后台查看草稿箱。`);
+
+  return {
+    success: true,
+    ...publishResult,
+    htmlPath
+  };
+}
+
+/**
  * CLI入口
  */
 export async function runCLI(argv = process.argv) {
@@ -101,10 +192,10 @@ export async function runCLI(argv = process.argv) {
 
   if (args.length === 0) {
     console.log(`
-AI 内容创作和发布流水线 - 阶段1
+AI 内容创作和发布流水线 - 完整流程
 
 用法:
-  node scripts/index.mjs <关键词>     # 为指定关键词生成文章和配图
+  node scripts/index.mjs <关键词>     # 端到端：关键词 → 文章 → 配图 → 草稿箱
 
 示例:
   node scripts/index.mjs "Claude 4.6 发布"
@@ -116,18 +207,22 @@ AI 内容创作和发布流水线 - 阶段1
   const keyword = args.join(' ');
 
   try {
-    const result = await stage1ContentGeneration(keyword);
+    // 阶段1：内容生成
+    const stage1Result = await stage1ContentGeneration(keyword);
 
-    console.log('\n=== 阶段1完成 ===');
-    console.log(`文章标题: ${result.article.title}`);
-    console.log(`文章字数: ${result.article.wordCount}`);
-    console.log(`配图成功: ${result.images.successCount}`);
-    console.log(`配图失败: ${result.images.failedCount}`);
-    console.log(`文章文件: ${result.articlePath}`);
+    // 阶段2：微信发布
+    const stage2Result = await stage2WechatPublish(stage1Result.articlePath);
 
-    console.log('\n✅ 阶段1测试通过！');
+    console.log('\n' + '='.repeat(50));
+    console.log('\n✅ 完整流程测试通过！');
+    console.log('\n总结:');
+    console.log(`- 文章: ${stage1Result.article.title}`);
+    console.log(`- 配图: ${stage1Result.images.successCount}/${stage1Result.images.successCount + stage1Result.images.failedCount}`);
+    console.log(`- 草稿箱 media_id: ${stage2Result.media_id}`);
+    console.log('\n请到微信公众号后台查看草稿箱中的文章。');
+
   } catch (error) {
-    console.error('\n❌ 阶段1失败:', error.message);
+    console.error('\n❌ 流程失败:', error.message);
     console.error(error.stack);
     process.exit(1);
   }
